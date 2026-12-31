@@ -21,6 +21,8 @@ button.lain{background:transparent;color:var(--utama)}
 button:disabled{opacity:.5}
 #info{min-height:1.4em;font-weight:600}
 fieldset{border:1px solid var(--garis);border-radius:4px;margin:0 0 10px}
+nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
+#form h2{margin-top:18px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -52,19 +54,29 @@ fieldset{border:1px solid var(--garis);border-radius:4px;margin:0 0 10px}
 <section id="form" hidden>
   <h2>Data Diri</h2>
   <p id="status"></p>
-  <div id="isian" class="kisi"></div>
+  <nav>
+    <button type="button" data-tab="diri">Data Diri</button>
+    <button type="button" data-tab="keluarga">Keluarga</button>
+    <button type="button" data-tab="riwayat">Riwayat</button>
+  </nav>
+  <div data-panel="diri"><div id="isian" class="kisi"></div></div>
+  <div data-panel="keluarga">
+  <p>Tunjangan anak dihitung otomatis: berhenti jika sudah bekerja atau berusia 25 tahun.</p>
   <h2>Istri / Suami</h2>
   <div id="t_pasangan"></div>
   <button type="button" class="lain" data-tambah="pasangan">+ Istri / Suami</button>
   <h2>Anak</h2>
   <div id="t_anak"></div>
   <button type="button" class="lain" data-tambah="anak">+ Anak</button>
+  </div>
+  <div data-panel="riwayat">
   <h2>Riwayat Pangkat</h2>
   <div id="t_pangkat"></div>
   <button type="button" class="lain" data-tambah="pangkat">+ Pangkat</button>
   <h2>Riwayat Kenaikan Gaji Berkala (KGB)</h2>
   <div id="t_kgb"></div>
   <button type="button" class="lain" data-tambah="kgb">+ KGB</button>
+  </div>
   <hr>
   <button id="bDraf" class="lain">Simpan draf</button>
   <button id="bKirim">Kirim</button>
@@ -124,8 +136,30 @@ function baris(t, data = {}) {
   h.type = 'button'; h.className = 'lain'; h.textContent = 'Hapus';
   h.onclick = () => d.remove();
   d.append(h);
+  if (t === 'anak') {
+    const f = k => d.querySelector('[data-k="' + k + '"]');
+    const hitung = () => {
+      const lahir = f('tglLahir').value;
+      let hasil = '';
+      if (f('bekerja').value === 'Sudah') hasil = 'Tidak';
+      else if (lahir) {
+        const batas = (Number(lahir.slice(0, 4)) + 25) + lahir.slice(4);
+        hasil = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) < batas ? 'Dapat' : 'Tidak';
+      }
+      f('tunjangan').value = hasil;
+    };
+    f('tunjangan').disabled = true;
+    d.addEventListener('change', hitung);
+    hitung();
+  }
   $('t_' + t).append(d);
 }
+function bukaTab(nama) {
+  document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== nama);
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('lain', b.dataset.tab !== nama));
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => bukaTab(b.dataset.tab));
+bukaTab('diri');
 document.querySelectorAll('[data-tambah]').forEach(b => b.onclick = () => baris(b.dataset.tambah));
 const isi = () => {
   const data = Object.fromEntries(FIELD.map(([k]) => [k, $('f_' + k).value]));
