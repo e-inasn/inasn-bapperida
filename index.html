@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INASN BAPPERIDA.SMR</title>
+<style>
+:root{color-scheme:light dark;--latar:#eef2f1;--kertas:#fff;--teks:#14282c;--garis:#b9c9c7;--utama:#0d5c63;--di-utama:#fff}
+@media(prefers-color-scheme:dark){:root{--latar:#0f1c1f;--kertas:#172a2e;--teks:#e4efed;--garis:#3a5257;--utama:#6cc5bd;--di-utama:#08211f}}
+body{margin:0;background:var(--latar);color:var(--teks);font:16px/1.45 system-ui,sans-serif}
+header{background:var(--utama);color:var(--di-utama);padding:14px 16px;font-weight:700}
+main{max-width:720px;margin:0 auto;padding:16px}
+section{background:var(--kertas);border:1px solid var(--garis);border-radius:6px;padding:16px;margin-bottom:12px}
+h2{margin:0 0 12px;font-size:1.15rem}
+.kisi{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+label{display:block;font-size:.9rem}
+input,select,textarea{box-sizing:border-box;width:100%;margin-top:3px;padding:9px;font:inherit;color:inherit;background:transparent;border:1px solid var(--garis);border-radius:4px}
+select option{background:var(--kertas)}
+button{font:inherit;padding:9px 16px;margin:10px 8px 0 0;border:1px solid var(--utama);border-radius:4px;background:var(--utama);color:var(--di-utama);cursor:pointer}
+button.lain{background:transparent;color:var(--utama)}
+button:disabled{opacity:.5}
+#info{min-height:1.4em;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>INASN BAPPERIDA.SMR</header>
+<main>
+<p id="info" role="status"></p>
+
+<section id="masuk">
+  <h2>Masuk</h2>
+  <label>NIP <input id="nip" autocomplete="username"></label>
+  <label>PIN <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
+  <button id="bMasuk">Masuk</button>
+</section>
+
+<section id="ganti" hidden>
+  <h2>Ganti PIN awal</h2>
+  <label>PIN baru (6 angka) <input id="pinBaru" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>
+  <button id="bGanti">Simpan PIN</button>
+</section>
+
+<section id="admin" hidden>
+  <h2>Menunggu verifikasi (<span id="jumlah">0</span>)</h2>
+  <div id="daftar"></div>
+  <label>Buka data NIP <input id="nipCari"></label>
+  <button id="bBuka" class="lain">Buka data</button>
+</section>
+
+<section id="form" hidden>
+  <h2>Data Diri</h2>
+  <p id="status"></p>
+  <div id="isian" class="kisi"></div>
+  <button id="bDraf" class="lain">Simpan draf</button>
+  <button id="bKirim">Kirim</button>
+  <span id="verif" hidden>
+    <button id="bSetuju">Setujui</button>
+    <button id="bKembali" class="lain">Kembalikan</button>
+    <label>Catatan untuk pegawai <textarea id="catatan"></textarea></label>
+  </span>
+</section>
+
+<button id="bKeluar" class="lain" hidden>Keluar</button>
+</main>
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbw9QmRWInI5CBq5waPOnwd8LwYxPOnGw90GaEzFMBVAAUpRzHZ27_v0La7iatFGJrF9/exec';
+const FIELD = [['nama','Nama lengkap'],['pangkat','Pangkat / gol (ruang)'],['tmtGol','TMT golongan','date'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],
+['jk','Jenis kelamin',['Laki-laki','Wanita']],['agama','Agama',['Islam','Kristen','Katolik','Hindu','Buddha','Konghucu']],['kebangsaan','Kebangsaan'],['jalan','Jalan'],['rt','RT/RW/RK'],
+['kelurahan','Desa / kelurahan'],['kecamatan','Kecamatan'],['kabupaten','Kabupaten / kota'],['tmtCapeg','TMT Capeg','date'],['jenisKepeg','Jenis kepegawaian'],
+['statusKepeg','Status kepegawaian',['Capeg','Peg. Tetap','MPP']],['dasarGaji','Digaji menurut (PP/SK)'],['gajiPokok','Gaji pokok (Rp)','number'],['penghasilan','Besarnya penghasilan (Rp)','number'],['jabatan','Jabatan struktural / fungsional'],['skTerakhir','SK terakhir']];
+const $ = id => document.getElementById(id);
+let sesi = {}, nipDibuka = null, versi = '', asli = '';
+
+for (const [k, teks, jenis] of FIELD) {
+  const l = document.createElement('label');
+  const el = document.createElement(Array.isArray(jenis) ? 'select' : 'input');
+  if (Array.isArray(jenis)) ['', ...jenis].forEach(o => el.add(new Option(o || 'Pilih', o)));
+  else el.type = jenis || 'text';
+  el.id = 'f_' + k;
+  l.append(teks, el);
+  $('isian').append(l);
+}
+const isi = () => Object.fromEntries(FIELD.map(([k]) => [k, $('f_' + k).value]));
+const info = t => $('info').textContent = t;
+
+async function api(aksi, data = {}) {
+  // text/plain supaya tidak kena preflight CORS
+  const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ aksi, token: sesi.token, ...data }) });
+  const h = await r.json();
+  if (!h.ok) {
+    if (h.pesan.startsWith('Sesi berakhir')) tampil('masuk');
+    throw new Error(h.pesan);
+  }
+  return h;
+}
+function klik(id, fn) {
+  $(id).onclick = async () => {
+    const tombol = document.querySelectorAll('button');
+    tombol.forEach(b => b.disabled = true);
+    info('Memproses...');
+    try { info(await fn() || ''); } catch (e) { info(e.message); }
+    tombol.forEach(b => b.disabled = false);
+  };
+}
+function tampil(...ids) {
+  ['masuk','ganti','admin','form','bKeluar'].forEach(i => $(i).hidden = !ids.includes(i));
+}
+
+async function buka(nip) {
+  const h = await api('ambil', { nip });
+  nipDibuka = nip; versi = h.versi;
+  FIELD.forEach(([k]) => $('f_' + k).value = h.data[k] || '');
+  asli = JSON.stringify(isi());
+  $('status').textContent = 'Status: ' + h.status + (h.catatan ? '. Catatan Admin: ' + h.catatan : '');
+  const admin = sesi.peran === 'admin';
+  $('verif').hidden = !(admin && h.status === 'Dikirim');
+  $('bDraf').hidden = admin;
+  $('bKirim').textContent = admin ? 'Simpan' : 'Kirim';
+  $('form').hidden = false;
+}
+
+async function beranda() {
+  if (sesi.peran !== 'admin') { tampil('form', 'bKeluar'); return buka(); }
+  tampil('admin', 'bKeluar');
+  const { menunggu } = await api('notifikasi');
+  $('jumlah').textContent = menunggu.length;
+  document.title = (menunggu.length ? '(' + menunggu.length + ') ' : '') + 'INASN BAPPERIDA.SMR';
+  $('daftar').replaceChildren(...menunggu.map(m => {
+    const b = document.createElement('button');
+    b.className = 'lain';
+    b.textContent = m.nama + ' (' + m.nip + ')';
+    b.onclick = () => buka(m.nip).catch(e => info(e.message));
+    return b;
+  }));
+}
+
+async function simpan(kirim) {
+  const h = await api('simpan', { nip: nipDibuka, data: isi(), kirim, versi });
+  const nip = nipDibuka;
+  if (sesi.peran === 'admin') await beranda();
+  await buka(nip);
+  return 'Tersimpan. Status: ' + h.status;
+}
+async function verifikasi(setuju) {
+  if (JSON.stringify(isi()) !== asli) throw new Error('Isian sudah Anda ubah. Klik Simpan dulu (langsung disetujui).');
+  if (!setuju && !$('catatan').value.trim()) throw new Error('Tulis catatan untuk pegawai.');
+  await api('verifikasi', { nip: nipDibuka, setuju, catatan: $('catatan').value, versi });
+  $('catatan').value = '';
+  await beranda();
+  return setuju ? 'Data disetujui.' : 'Data dikembalikan.';
+}
+
+klik('bMasuk', async () => {
+  sesi = {};
+  sesi = await api('login', { nip: $('nip').value.trim(), pin: $('pin').value });
+  $('pin').value = '';
+  if (sesi.wajibGanti) return tampil('ganti', 'bKeluar');
+  await beranda();
+});
+klik('bGanti', async () => { await api('gantiPin', { pin: $('pinBaru').value }); $('pinBaru').value = ''; await beranda(); return 'PIN diganti.'; });
+klik('bBuka', () => buka($('nipCari').value.trim()));
+klik('bDraf', () => simpan(false));
+klik('bKirim', () => simpan(true));
+klik('bSetuju', () => verifikasi(true));
+klik('bKembali', () => verifikasi(false));
+klik('bKeluar', async () => { await api('keluar').catch(() => {}); sesi = {}; location.reload(); });
+</script>
+</body>
+</html>
