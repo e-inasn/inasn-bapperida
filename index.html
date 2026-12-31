@@ -61,7 +61,7 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   </nav>
   <div data-panel="diri"><div id="isian" class="kisi"></div></div>
   <div data-panel="keluarga">
-  <p>Tunjangan anak dihitung otomatis: berhenti jika sudah bekerja atau berusia 25 tahun.</p>
+  <p>Tunjangan anak dihitung otomatis: di bawah 21 tahun, atau sampai 25 tahun jika masih sekolah/kuliah. Tidak berlaku jika sudah kawin atau bekerja.</p>
   <h2>Istri / Suami</h2>
   <div id="t_pasangan"></div>
   <button type="button" class="lain" data-tambah="pasangan">+ Istri / Suami</button>
@@ -107,13 +107,21 @@ for (const [k, teks, jenis] of FIELD) {
   l.append(teks, el);
   $('isian').append(l);
 }
+function tunjangan(a) {
+  if (a.kawin === 'Sudah' || a.bekerja === 'Sudah') return 'Tidak';
+  if (!a.tglLahir) return '';
+  const ulangTahun = n => (Number(a.tglLahir.slice(0, 4)) + n) + a.tglLahir.slice(4);
+  const hariIni = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); // WITA
+  if (hariIni < ulangTahun(21)) return 'Dapat';
+  return a.sekolah === 'Masih' && hariIni < ulangTahun(25) ? 'Dapat' : 'Tidak';
+}
 const YT = ['Belum','Sudah'];
 const TABEL = {
   pangkat: [['pangkat','Pangkat'],['golongan','Golongan / ruang'],['tmt','TMT','date'],['noSk','Nomor SK'],['tglSk','Tanggal SK','date']],
   kgb: [['gajiPokok','Gaji pokok (Rp)','number'],['tmt','TMT','date'],['noSk','Nomor SK'],['tglSk','Tanggal SK','date']],
   pasangan: [['nama','Nama'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['nik','NIP / NIK'],['pekerjaan','Pekerjaan'],['tglKawin','Tanggal perkawinan','date'],['ke','Istri / suami ke','number'],['penghasilan','Penghasilan per bulan (Rp)','number']],
   anak: [['nama','Nama anak'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['status','Status anak',['Kandung','Tiri','Angkat']],['dari','Dari istri / suami ke','number'],['jk','Jenis kelamin',['Laki-laki','Perempuan']],
-    ['tunjangan','Tunjangan',['Dapat','Tidak']],['kawin','Sudah kawin',YT],['bekerja','Sudah bekerja',YT],['sekolah','Sekolah / kuliah'],['putusan','Putusan pengadilan (anak angkat)']]
+    ['tunjangan','Tunjangan',['Dapat','Tidak']],['kawin','Sudah kawin',YT],['bekerja','Sudah bekerja',YT],['sekolah','Sekolah / kuliah',['Masih','Tidak']],['putusan','Putusan pengadilan (anak angkat)']]
 };
 function buat(teks, jenis, nilai) {
   const l = document.createElement('label');
@@ -139,13 +147,7 @@ function baris(t, data = {}) {
   if (t === 'anak') {
     const f = k => d.querySelector('[data-k="' + k + '"]');
     const hitung = () => {
-      const lahir = f('tglLahir').value;
-      let hasil = '';
-      if (f('bekerja').value === 'Sudah') hasil = 'Tidak';
-      else if (lahir) {
-        const batas = (Number(lahir.slice(0, 4)) + 25) + lahir.slice(4);
-        hasil = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) < batas ? 'Dapat' : 'Tidak';
-      }
+      const hasil = tunjangan(Object.fromEntries(['tglLahir','kawin','bekerja','sekolah'].map(k => [k, f(k).value])));
       f('tunjangan').value = hasil;
     };
     f('tunjangan').disabled = true;
