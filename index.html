@@ -61,7 +61,7 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   </nav>
   <div data-panel="diri"><div id="isian" class="kisi"></div></div>
   <div data-panel="keluarga">
-  <p>Tunjangan anak dihitung otomatis: di bawah 21 tahun, atau sampai 25 tahun jika masih sekolah/kuliah. Tidak berlaku jika sudah kawin atau bekerja.</p>
+  <p>Tunjangan anak dihitung otomatis: di bawah 21 tahun, atau sampai 25 tahun jika masih sekolah/kuliah. Tidak berlaku jika sudah kawin atau bekerja. Maksimal 2 anak (1 angkat); anak tiri/angkat wajib mengisi nomor putusan atau surat keterangan.</p>
   <h2>Istri / Suami</h2>
   <div id="t_pasangan"></div>
   <button type="button" class="lain" data-tambah="pasangan">+ Istri / Suami</button>
@@ -110,18 +110,38 @@ for (const [k, teks, jenis] of FIELD) {
 function tunjangan(a) {
   if (a.kawin === 'Sudah' || a.bekerja === 'Sudah') return 'Tidak';
   if (!a.tglLahir) return '';
+  if ((a.status === 'Tiri' || a.status === 'Angkat') && !a.putusan) return 'Tidak';
   const ulangTahun = n => (Number(a.tglLahir.slice(0, 4)) + n) + a.tglLahir.slice(4);
   const hariIni = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); // WITA
   if (hariIni < ulangTahun(21)) return 'Dapat';
   return a.sekolah === 'Masih' && hariIni < ulangTahun(25) ? 'Dapat' : 'Tidak';
 }
+// Paling banyak 2 anak, termasuk maksimal 1 anak angkat; didahulukan yang tertua.
+function bagiTunjangan(anak) {
+  let jumlah = 0, angkat = 0;
+  anak.slice().sort((a, b) => String(a.tglLahir).localeCompare(String(b.tglLahir))).forEach(a => {
+    let hasil = tunjangan(a);
+    if (hasil === 'Dapat') {
+      if (jumlah >= 2 || (a.status === 'Angkat' && angkat >= 1)) hasil = 'Tidak';
+      else { jumlah++; if (a.status === 'Angkat') angkat++; }
+    }
+    a.tunjangan = hasil;
+  });
+  return anak;
+}
+function hitungAnak() {
+  const kotak = [...$('t_anak').children];
+  const ambil = d => Object.fromEntries([...d.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.value]));
+  bagiTunjangan(kotak.map(ambil)).forEach((a, i) => kotak[i].querySelector('[data-k="tunjangan"]').value = a.tunjangan);
+}
+$('t_anak').addEventListener('change', hitungAnak);
 const YT = ['Belum','Sudah'];
 const TABEL = {
   pangkat: [['pangkat','Pangkat'],['golongan','Golongan / ruang'],['tmt','TMT','date'],['noSk','Nomor SK'],['tglSk','Tanggal SK','date']],
   kgb: [['gajiPokok','Gaji pokok (Rp)','number'],['tmt','TMT','date'],['noSk','Nomor SK'],['tglSk','Tanggal SK','date']],
   pasangan: [['nama','Nama'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['nik','NIP / NIK'],['pekerjaan','Pekerjaan'],['tglKawin','Tanggal perkawinan','date'],['ke','Istri / suami ke','number'],['penghasilan','Penghasilan per bulan (Rp)','number']],
   anak: [['nama','Nama anak'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['status','Status anak',['Kandung','Tiri','Angkat']],['dari','Dari istri / suami ke','number'],['jk','Jenis kelamin',['Laki-laki','Perempuan']],
-    ['tunjangan','Tunjangan',['Dapat','Tidak']],['kawin','Sudah kawin',YT],['bekerja','Sudah bekerja',YT],['sekolah','Sekolah / kuliah',['Masih','Tidak']],['putusan','Putusan pengadilan (anak angkat)']]
+    ['tunjangan','Tunjangan',['Dapat','Tidak']],['kawin','Sudah kawin',YT],['bekerja','Sudah bekerja',YT],['sekolah','Sekolah / kuliah',['Masih','Tidak']],['putusan','No. putusan / surat keterangan (tiri, angkat)']]
 };
 function buat(teks, jenis, nilai) {
   const l = document.createElement('label');
@@ -142,19 +162,11 @@ function baris(t, data = {}) {
   });
   const h = document.createElement('button');
   h.type = 'button'; h.className = 'lain'; h.textContent = 'Hapus';
-  h.onclick = () => d.remove();
+  h.onclick = () => { d.remove(); hitungAnak(); };
   d.append(h);
-  if (t === 'anak') {
-    const f = k => d.querySelector('[data-k="' + k + '"]');
-    const hitung = () => {
-      const hasil = tunjangan(Object.fromEntries(['tglLahir','kawin','bekerja','sekolah'].map(k => [k, f(k).value])));
-      f('tunjangan').value = hasil;
-    };
-    f('tunjangan').disabled = true;
-    d.addEventListener('change', hitung);
-    hitung();
-  }
+  if (t === 'anak') d.querySelector('[data-k="tunjangan"]').disabled = true;
   $('t_' + t).append(d);
+  if (t === 'anak') hitungAnak();
 }
 function bukaTab(nama) {
   document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== nama);
