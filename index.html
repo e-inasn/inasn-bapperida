@@ -20,6 +20,7 @@ button{font:inherit;padding:9px 16px;margin:10px 8px 0 0;border:1px solid var(--
 button.lain{background:transparent;color:var(--utama)}
 button:disabled{opacity:.5}
 #info{min-height:1.4em;font-weight:600}
+fieldset{border:1px solid var(--garis);border-radius:4px;margin:0 0 10px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -49,9 +50,16 @@ button:disabled{opacity:.5}
 </section>
 
 <section id="form" hidden>
-  <h2>Data Diri</h2>
+  <h2>Data Diri dan Keluarga</h2>
   <p id="status"></p>
   <div id="isian" class="kisi"></div>
+  <h2>Istri / Suami</h2>
+  <div id="t_pasangan"></div>
+  <button type="button" class="lain" data-tambah="pasangan">+ Istri / Suami</button>
+  <h2>Anak</h2>
+  <div id="t_anak"></div>
+  <button type="button" class="lain" data-tambah="anak">+ Anak</button>
+  <hr>
   <button id="bDraf" class="lain">Simpan draf</button>
   <button id="bKirim">Kirim</button>
   <span id="verif" hidden>
@@ -81,7 +89,41 @@ for (const [k, teks, jenis] of FIELD) {
   l.append(teks, el);
   $('isian').append(l);
 }
-const isi = () => Object.fromEntries(FIELD.map(([k]) => [k, $('f_' + k).value]));
+const YT = ['Belum','Sudah'];
+const TABEL = {
+  pasangan: [['nama','Nama'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['nik','NIP / NIK'],['pekerjaan','Pekerjaan'],['tglKawin','Tanggal perkawinan','date'],['ke','Istri / suami ke','number'],['penghasilan','Penghasilan per bulan (Rp)','number']],
+  anak: [['nama','Nama anak'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['status','Status anak',['Kandung','Tiri','Angkat']],['dari','Dari istri / suami ke','number'],['jk','Jenis kelamin',['Laki-laki','Perempuan']],
+    ['tunjangan','Tunjangan',['Dapat','Tidak']],['kawin','Sudah kawin',YT],['bekerja','Sudah bekerja',YT],['sekolah','Sekolah / kuliah'],['putusan','Putusan pengadilan (anak angkat)']]
+};
+function buat(teks, jenis, nilai) {
+  const l = document.createElement('label');
+  const el = document.createElement(Array.isArray(jenis) ? 'select' : 'input');
+  if (Array.isArray(jenis)) ['', ...jenis].forEach(o => el.add(new Option(o || 'Pilih', o)));
+  else el.type = jenis || 'text';
+  el.value = nilai || '';
+  l.append(teks, el);
+  return l;
+}
+function baris(t, data = {}) {
+  const d = document.createElement('fieldset');
+  d.className = 'kisi';
+  TABEL[t].forEach(([k, teks, jenis]) => {
+    const l = buat(teks, jenis, data[k]);
+    l.lastChild.dataset.k = k;
+    d.append(l);
+  });
+  const h = document.createElement('button');
+  h.type = 'button'; h.className = 'lain'; h.textContent = 'Hapus';
+  h.onclick = () => d.remove();
+  d.append(h);
+  $('t_' + t).append(d);
+}
+document.querySelectorAll('[data-tambah]').forEach(b => b.onclick = () => baris(b.dataset.tambah));
+const isi = () => {
+  const data = Object.fromEntries(FIELD.map(([k]) => [k, $('f_' + k).value]));
+  for (const t in TABEL) data[t] = [...$('t_' + t).children].map(d => Object.fromEntries([...d.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.value])));
+  return data;
+};
 const info = t => $('info').textContent = t;
 
 async function api(aksi, data = {}) {
@@ -111,6 +153,10 @@ async function buka(nip) {
   const h = await api('ambil', { nip });
   nipDibuka = nip; versi = h.versi;
   FIELD.forEach(([k]) => $('f_' + k).value = h.data[k] || '');
+  for (const t in TABEL) {
+    $('t_' + t).replaceChildren();
+    (h.data[t] || []).forEach(b => baris(t, b));
+  }
   asli = JSON.stringify(isi());
   $('status').textContent = 'Status: ' + h.status + (h.catatan ? '. Catatan Admin: ' + h.catatan : '');
   const admin = sesi.peran === 'admin';
