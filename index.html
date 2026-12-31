@@ -50,7 +50,7 @@ fieldset{border:1px solid var(--garis);border-radius:4px;margin:0 0 10px}
 </section>
 
 <section id="form" hidden>
-  <h2>Data Diri dan Keluarga</h2>
+  <h2>Data Diri</h2>
   <p id="status"></p>
   <div id="isian" class="kisi"></div>
   <h2>Istri / Suami</h2>
@@ -59,6 +59,12 @@ fieldset{border:1px solid var(--garis);border-radius:4px;margin:0 0 10px}
   <h2>Anak</h2>
   <div id="t_anak"></div>
   <button type="button" class="lain" data-tambah="anak">+ Anak</button>
+  <h2>Riwayat Pangkat</h2>
+  <div id="t_pangkat"></div>
+  <button type="button" class="lain" data-tambah="pangkat">+ Pangkat</button>
+  <h2>Riwayat Kenaikan Gaji Berkala (KGB)</h2>
+  <div id="t_kgb"></div>
+  <button type="button" class="lain" data-tambah="kgb">+ KGB</button>
   <hr>
   <button id="bDraf" class="lain">Simpan draf</button>
   <button id="bKirim">Kirim</button>
@@ -91,6 +97,8 @@ for (const [k, teks, jenis] of FIELD) {
 }
 const YT = ['Belum','Sudah'];
 const TABEL = {
+  pangkat: [['pangkat','Pangkat'],['golongan','Golongan / ruang'],['tmt','TMT','date'],['noSk','Nomor SK'],['tglSk','Tanggal SK','date']],
+  kgb: [['gajiPokok','Gaji pokok (Rp)','number'],['tmt','TMT','date'],['noSk','Nomor SK'],['tglSk','Tanggal SK','date']],
   pasangan: [['nama','Nama'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['nik','NIP / NIK'],['pekerjaan','Pekerjaan'],['tglKawin','Tanggal perkawinan','date'],['ke','Istri / suami ke','number'],['penghasilan','Penghasilan per bulan (Rp)','number']],
   anak: [['nama','Nama anak'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['status','Status anak',['Kandung','Tiri','Angkat']],['dari','Dari istri / suami ke','number'],['jk','Jenis kelamin',['Laki-laki','Perempuan']],
     ['tunjangan','Tunjangan',['Dapat','Tidak']],['kawin','Sudah kawin',YT],['bekerja','Sudah bekerja',YT],['sekolah','Sekolah / kuliah'],['putusan','Putusan pengadilan (anak angkat)']]
