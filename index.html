@@ -98,9 +98,9 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbw9QmRWInI5CBq5waPOnwd8LwYxPOnGw90GaEzFMBVAAUpRzHZ27_v0La7iatFGJrF9/exec';
 const FIELD = [['nama','Nama lengkap'],['pangkat','Pangkat / gol (ruang)'],['tmtGol','TMT golongan','date'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],
-['jk','Jenis kelamin',['Laki-laki','Wanita']],['agama','Agama',['Islam','Kristen','Katolik','Hindu','Buddha','Konghucu']],['kebangsaan','Kebangsaan'],['jalan','Jalan'],['rt','RT/RW/RK'],
-['kelurahan','Desa / kelurahan'],['kecamatan','Kecamatan'],['kabupaten','Kabupaten / kota'],['tmtCapeg','TMT Capeg','date'],['jenisKepeg','Jenis kepegawaian'],
-['statusKepeg','Status kepegawaian',['Capeg','Peg. Tetap','MPP']],['dasarGaji','Digaji menurut (PP/SK)'],['gajiPokok','Gaji pokok (Rp)','number'],['penghasilan','Besarnya penghasilan (Rp)','number'],['jabatan','Jabatan struktural / fungsional'],['skTerakhir','SK terakhir'],['mkgTahun','Masa kerja golongan (tahun)','number'],['mkgBulan','Masa kerja golongan (bulan)','number']];
+['jk','Jenis kelamin',['Laki-laki','Perempuan']],['agama','Agama',['Islam','Kristen','Katolik','Hindu','Buddha','Konghucu']],['kebangsaan','Kebangsaan'],['jalan','Jalan'],['rt','RT/RW/RK'],
+['kelurahan','Desa / kelurahan'],['kecamatan','Kecamatan'],['kabupaten','Kota'],['provinsi','Provinsi'],['tmtCapeg','TMT Capeg','date'],['jenisKepeg','Jenis kepegawaian',['PNSD','PNSD dpk','PNSD dpb','PPPK']],
+['statusKepeg','Status kepegawaian',['Capeg','Pegawai Tetap','PPPK','MPP','CLTN']],['dasarGaji','Digaji menurut (PP/SK)'],['gajiPokok','Gaji pokok (Rp)','number'],['penghasilan','Besarnya penghasilan (Rp)','number'],['jabatan','Jabatan struktural / fungsional'],['skTerakhir','SK terakhir'],['mkgTahun','Masa kerja golongan (tahun)','number'],['mkgBulan','Masa kerja golongan (bulan)','number']];
 const $ = id => document.getElementById(id);
 let sesi = {}, nipDibuka = null, versi = '', asli = '';
 
@@ -147,7 +147,7 @@ const TABEL = {
   kgb: [['gajiPokok','Gaji pokok (Rp)','number'],['tmt','TMT','date'],['noSk','Nomor SK'],['tglSk','Tanggal SK','date']],
   pasangan: [['nama','Nama'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['nik','NIP / NIK'],['pekerjaan','Pekerjaan'],['tglKawin','Tanggal perkawinan','date'],['ke','Istri / suami ke','number'],['penghasilan','Penghasilan per bulan (Rp)','number']],
   anak: [['nama','Nama anak'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],['status','Status anak',['Kandung','Tiri','Angkat']],['dari','Dari istri / suami ke','number'],['jk','Jenis kelamin',['Laki-laki','Perempuan']],
-    ['tunjangan','Tunjangan',['Dapat','Tidak']],['kawin','Sudah kawin',YT],['bekerja','Sudah bekerja',YT],['sekolah','Sekolah / kuliah',['Masih','Tidak']],['putusan','No. putusan / surat keterangan (tiri, angkat)']]
+    ['tunjangan','Tunjangan',['Dapat','Tidak']],['kawin','Sudah kawin',YT],['bekerja','Sudah bekerja',YT],['sekolah','Sekolah / kuliah',['Masih','Tidak']],['namaSekolah','Nama sekolah / perguruan tinggi'],['putusan','No. putusan / surat keterangan (tiri, angkat)']]
 };
 function buat(teks, jenis, nilai) {
   const l = document.createElement('label');
