@@ -80,6 +80,10 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   <hr>
   <button id="bDraf" class="lain">Simpan draf</button>
   <button id="bKirim">Kirim</button>
+  <span id="cetak" hidden>
+    <button id="bPdf" class="lain">Unduh PDF</button>
+    <button id="bExcel" class="lain">Unduh Excel</button>
+  </span>
   <span id="verif" hidden>
     <button id="bSetuju">Setujui</button>
     <button id="bKembali" class="lain">Kembalikan</button>
@@ -94,7 +98,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbw9QmRWInI5CBq5waPOnwd8
 const FIELD = [['nama','Nama lengkap'],['pangkat','Pangkat / gol (ruang)'],['tmtGol','TMT golongan','date'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],
 ['jk','Jenis kelamin',['Laki-laki','Wanita']],['agama','Agama',['Islam','Kristen','Katolik','Hindu','Buddha','Konghucu']],['kebangsaan','Kebangsaan'],['jalan','Jalan'],['rt','RT/RW/RK'],
 ['kelurahan','Desa / kelurahan'],['kecamatan','Kecamatan'],['kabupaten','Kabupaten / kota'],['tmtCapeg','TMT Capeg','date'],['jenisKepeg','Jenis kepegawaian'],
-['statusKepeg','Status kepegawaian',['Capeg','Peg. Tetap','MPP']],['dasarGaji','Digaji menurut (PP/SK)'],['gajiPokok','Gaji pokok (Rp)','number'],['penghasilan','Besarnya penghasilan (Rp)','number'],['jabatan','Jabatan struktural / fungsional'],['skTerakhir','SK terakhir']];
+['statusKepeg','Status kepegawaian',['Capeg','Peg. Tetap','MPP']],['dasarGaji','Digaji menurut (PP/SK)'],['gajiPokok','Gaji pokok (Rp)','number'],['penghasilan','Besarnya penghasilan (Rp)','number'],['jabatan','Jabatan struktural / fungsional'],['skTerakhir','SK terakhir'],['mkgTahun','Masa kerja golongan (tahun)','number'],['mkgBulan','Masa kerja golongan (bulan)','number']];
 const $ = id => document.getElementById(id);
 let sesi = {}, nipDibuka = null, versi = '', asli = '';
 
@@ -217,6 +221,7 @@ async function buka(nip) {
   asli = JSON.stringify(isi());
   $('status').textContent = 'Status: ' + h.status + (h.catatan ? '. Catatan Admin: ' + h.catatan : '');
   const admin = sesi.peran === 'admin';
+  $('cetak').hidden = !h.adaDisetujui;
   $('verif').hidden = !(admin && h.status === 'Dikirim');
   $('bDraf').hidden = admin;
   $('bKirim').textContent = admin ? 'Simpan' : 'Kirim';
@@ -263,6 +268,18 @@ klik('bMasuk', async () => {
 });
 klik('bGanti', async () => { await api('gantiPin', { pin: $('pinBaru').value }); $('pinBaru').value = ''; await beranda(); return 'PIN diganti.'; });
 klik('bBuka', () => buka($('nipCari').value.trim()));
+async function unduh(format) {
+  const h = await api('cetak', { nip: nipDibuka, format });
+  for (const f of h.berkas) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.isi), c => c.charCodeAt(0))]));
+    a.download = f.nama;
+    a.click();
+  }
+  return 'Berkas diunduh (data terakhir yang disetujui).';
+}
+klik('bPdf', () => unduh('pdf'));
+klik('bExcel', () => unduh('xlsx'));
 klik('bDraf', () => simpan(false));
 klik('bKirim', () => simpan(true));
 klik('bSetuju', () => verifikasi(true));
