@@ -80,10 +80,12 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   <hr>
   <button id="bDraf" class="lain">Simpan draf</button>
   <button id="bKirim">Kirim</button>
-  <span id="cetak" hidden>
-    <button id="bPdf" class="lain">Unduh PDF</button>
-    <button id="bExcel" class="lain">Unduh Excel</button>
-  </span>
+  <div id="cetak" hidden>
+    <p>Surat Keterangan:
+      <button class="lain" id="bSuratPdf">PDF</button><button class="lain" id="bSuratExcel">Excel</button></p>
+    <p>Daftar Tanggungan:
+      <button class="lain" id="bTabelPdf">PDF</button><button class="lain" id="bTabelExcel">Excel</button></p>
+  </div>
   <span id="verif" hidden>
     <button id="bSetuju">Setujui</button>
     <button id="bKembali" class="lain">Kembalikan</button>
@@ -268,8 +270,8 @@ klik('bMasuk', async () => {
 });
 klik('bGanti', async () => { await api('gantiPin', { pin: $('pinBaru').value }); $('pinBaru').value = ''; await beranda(); return 'PIN diganti.'; });
 klik('bBuka', () => buka($('nipCari').value.trim()));
-async function unduh(format) {
-  const h = await api('cetak', { nip: nipDibuka, format });
+async function unduh(format, jenis) {
+  const h = await api('cetak', { nip: nipDibuka, format, jenis });
   for (const f of h.berkas) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.isi), c => c.charCodeAt(0))]));
@@ -278,8 +280,10 @@ async function unduh(format) {
   }
   return 'Berkas diunduh (data terakhir yang disetujui).';
 }
-klik('bPdf', () => unduh('pdf'));
-klik('bExcel', () => unduh('xlsx'));
+klik('bSuratPdf', () => unduh('pdf', 'surat'));
+klik('bSuratExcel', () => unduh('xlsx', 'surat'));
+klik('bTabelPdf', () => unduh('pdf', 'tanggungan'));
+klik('bTabelExcel', () => unduh('xlsx', 'tanggungan'));
 klik('bDraf', () => simpan(false));
 klik('bKirim', () => simpan(true));
 klik('bSetuju', () => verifikasi(true));
