@@ -55,6 +55,24 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   <button id="bBuka" class="lain">Buka data</button>
 </section>
 
+<section id="kelola" hidden>
+  <h2>Kelola Pegawai</h2>
+  <div class="kisi">
+    <label>NIP (18 angka) <input id="nipTambah" inputmode="numeric" maxlength="18"></label>
+    <label>Nama lengkap <input id="namaTambah"></label>
+  </div>
+  <button id="bTambah">Tambah pegawai</button>
+  <p id="kotakPin" role="status"></p>
+  <label>Cari nama / NIP <input id="saring"></label>
+  <div id="tabelPegawai"></div>
+  <h2>Input kolektif lewat Excel</h2>
+  <button id="bTemplate" class="lain">Unduh template kosong</button>
+  <button id="bEkspor" class="lain">Unduh data pegawai</button>
+  <label>Unggah file yang sudah diisi <input id="fileImpor" type="file" accept=".xlsx"></label>
+  <p id="ringkasan"></p>
+  <button id="bImpor" hidden>Proses impor</button>
+</section>
+
 <section id="form" hidden>
   <h2>Data Diri</h2>
   <p id="status"></p>
@@ -108,6 +126,7 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   </div>
   <iframe id="bingkai" title="Pratinjau cetak"></iframe>
 </div>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbw9QmRWInI5CBq5waPOnwd8LwYxPOnGw90GaEzFMBVAAUpRzHZ27_v0La7iatFGJrF9/exec';
 const FIELD = [['nama','Nama lengkap'],['pangkat','Pangkat / gol (ruang)'],['tmtGol','TMT golongan','date'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],
@@ -221,7 +240,7 @@ function klik(id, fn) {
   };
 }
 function tampil(...ids) {
-  ['masuk','ganti','admin','form','bKeluar'].forEach(i => $(i).hidden = !ids.includes(i));
+  ['masuk','ganti','admin','kelola','form','bKeluar'].forEach(i => $(i).hidden = !ids.includes(i));
 }
 
 async function buka(nip) {
@@ -245,7 +264,8 @@ async function buka(nip) {
 
 async function beranda() {
   if (sesi.peran !== 'admin') { tampil('form', 'bKeluar'); return buka(); }
-  tampil('admin', 'bKeluar');
+  tampil('admin', 'kelola', 'bKeluar');
+  await muatPegawai();
   const { menunggu } = await api('notifikasi');
   $('jumlah').textContent = menunggu.length;
   document.title = (menunggu.length ? '(' + menunggu.length + ') ' : '') + 'INASN BAPPERIDA.SMR';
@@ -329,6 +349,157 @@ $('bCetak').onclick = () => {
 };
 $('bUnduh').onclick = () => simpanBerkas(berkas);
 $('bTutup').onclick = tutupPratinjau;
+// ---- Kelola pegawai dan Excel ----
+let daftarPegawai = [], antrean = [];
+function gambarPegawai() {
+  const cariTeks = $('saring').value.toLowerCase();
+  $('tabelPegawai').replaceChildren(...daftarPegawai.filter(p => (p.nama + p.nip).toLowerCase().includes(cariTeks)).map(p => {
+    const d = document.createElement('p');
+    const tombol = (teks, fn) => {
+      const b = document.createElement('button');
+      b.className = 'lain'; b.textContent = teks;
+      b.onclick = () => fn().catch(e => info(e.message));
+      return b;
+    };
+    d.append(p.nama + ' (' + p.nip + ') : ' + p.status + ' ', tombol('Buka', () => buka(p.nip)), tombol('Reset PIN', async () => {
+      if (!confirm('Reset PIN ' + p.nama + '?')) return;
+      const h = await api('resetPin', { nip: p.nip });
+      $('kotakPin').textContent = 'PIN baru ' + p.nama + ': ' + h.pin + ' (catat sekarang)';
+      $('kotakPin').scrollIntoView();
+    }));
+    return d;
+  }));
+}
+async function muatPegawai() { daftarPegawai = (await api('daftar')).pegawai; gambarPegawai(); }
+$('saring').oninput = gambarPegawai;
+klik('bTambah', async () => {
+  const nama = $('namaTambah').value.trim();
+  const h = await api('tambah', { nip: $('nipTambah').value.trim(), nama });
+  $('kotakPin').textContent = 'PIN awal ' + nama + ': ' + h.pin + ' (catat sekarang)';
+  $('nipTambah').value = $('namaTambah').value = '';
+  await muatPegawai();
+  return 'Pegawai ditambahkan.';
+});
+
+const LEMBAR = { pasangan: 'Pasangan', anak: 'Anak', rwPangkat: 'Riwayat Pangkat', kgb: 'Riwayat KGB' };
+const kolomLembar = t => (t ? TABEL[t].filter(c => c[0] !== 'tunjangan') : FIELD);
+const tampilTanggal = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? s.split('-').reverse().join('-') : (s || '');
+function buatBuku(pegawai) {
+  const buku = XLSX.utils.book_new();
+  ['', ...Object.keys(LEMBAR)].forEach(t => {
+    const kolom = kolomLembar(t);
+    const isiBaris = [['NIP', ...kolom.map(c => c[1])]];
+    pegawai.forEach(p => {
+      const sumber = t ? (p.data[t] || []) : [{ ...p.data, nama: p.nama }];
+      sumber.forEach(b => isiBaris.push([p.nip, ...kolom.map(c => c[2] === 'date' ? tampilTanggal(b[c[0]]) : (b[c[0]] || ''))]));
+    });
+    while (isiBaris.length < 301) isiBaris.push(Array(kolom.length + 1).fill(''));
+    const lembar = XLSX.utils.aoa_to_sheet(isiBaris);
+    // Semua sel berformat teks agar NIP 18 angka tidak dibulatkan Excel.
+    Object.keys(lembar).filter(k => k[0] !== '!').forEach(k => lembar[k].z = '@');
+    lembar['!cols'] = isiBaris[0].map(() => ({ wch: 24 }));
+    XLSX.utils.book_append_sheet(buku, lembar, t ? LEMBAR[t] : 'Pegawai');
+  });
+  const petunjuk = [['Petunjuk'], ['Satu pegawai satu baris di lembar Pegawai. Lembar lain diisi dengan NIP pemiliknya.'], ['Tanggal: HH-BB-TTTT, contoh 14-03-2001.'], ['Isian kosong tidak menimpa data lama.']];
+  ['', ...Object.keys(LEMBAR)].forEach(t => kolomLembar(t).filter(c => Array.isArray(c[2])).forEach(c => petunjuk.push([(t ? LEMBAR[t] : 'Pegawai') + ' - ' + c[1] + ': ' + c[2].join(' / ')])));
+  XLSX.utils.book_append_sheet(buku, XLSX.utils.aoa_to_sheet(petunjuk), 'Petunjuk');
+  return buku;
+}
+function ubahNilai(nilai, jenis) {
+  if (nilai === '' || nilai == null) return '';
+  const teks = String(nilai).trim();
+  if (jenis === 'date') {
+    let y, b, h, m;
+    if (typeof nilai === 'number') ({ y, m: b, d: h } = XLSX.SSF.parse_date_code(nilai));
+    else if ((m = /^(\d{4})-(\d\d?)-(\d\d?)$/.exec(teks))) [, y, b, h] = m;
+    else if ((m = /^(\d\d?)[-\/](\d\d?)[-\/](\d{4})$/.exec(teks))) [, h, b, y] = m;
+    const iso = y + '-' + String(b).padStart(2, '0') + '-' + String(h).padStart(2, '0');
+    const t = new Date(iso + 'T00:00:00Z');
+    if (isNaN(t) || t.toISOString().slice(0, 10) !== iso) throw new Error('tanggal "' + teks + '" tidak valid');
+    return iso;
+  }
+  if (jenis === 'number') {
+    const angka = typeof nilai === 'number' ? teks : teks.replace(/,\d{1,2}$/, '').replace(/[.\sRp]/gi, '');
+    if (!/^\d+$/.test(angka)) throw new Error('angka "' + teks + '" tidak valid');
+    return angka;
+  }
+  if (Array.isArray(jenis)) {
+    const cocok = jenis.find(o => o.toLowerCase() === teks.toLowerCase());
+    if (!cocok) throw new Error('pilihan "' + teks + '" tidak dikenal');
+    return cocok;
+  }
+  return teks;
+}
+function bacaBuku(buku) {
+  const orang = {}, salah = [];
+  if (!buku.Sheets.Pegawai) throw new Error('Lembar "Pegawai" tidak ada. Gunakan template.');
+  ['', ...Object.keys(LEMBAR)].forEach(t => {
+    const nama = t ? LEMBAR[t] : 'Pegawai';
+    if (!buku.Sheets[nama]) return;
+    XLSX.utils.sheet_to_json(buku.Sheets[nama], { defval: '' }).forEach(r => {
+      const diisi = kolomLembar(t).filter(c => String(r[c[1]] ?? '').trim() !== '');
+      const nip = String(r.NIP ?? '').replace(/\s/g, '');
+      if (!nip && !diisi.length) return;
+      const di = nama + ' baris ' + (r.__rowNum__ + 1) + ': ';
+      if (typeof r.NIP === 'number') return salah.push(di + 'NIP terbaca sebagai angka, format kolomnya harus Teks');
+      if (!/^\d{18}$/.test(nip)) return salah.push(di + 'NIP harus 18 angka');
+      const o = {};
+      diisi.forEach(c => { try { o[c[0]] = ubahNilai(r[c[1]], c[2]); } catch (e) { salah.push(di + c[1] + ', ' + e.message); } });
+      if (!t) {
+        if (orang[nip] && orang[nip].utama) return salah.push(di + 'NIP ganda');
+        orang[nip] = orang[nip] || { nip, data: {} };
+        orang[nip].utama = true;
+        Object.assign(orang[nip].data, o);
+      } else {
+        orang[nip] = orang[nip] || { nip, data: {} };
+        (orang[nip].data[t] = orang[nip].data[t] || []).push(o);
+      }
+    });
+  });
+  Object.values(orang).forEach(p => {
+    if ((p.data.anak || []).length > 8) salah.push(p.nip + ': anak lebih dari 8');
+    if ((p.data.pasangan || []).length > 2) salah.push(p.nip + ': istri/suami lebih dari 2');
+  });
+  return { pegawai: Object.values(orang).map(({ nip, data }) => ({ nip, data })), salah };
+}
+klik('bTemplate', async () => { XLSX.writeFile(buatBuku([]), 'Template_Pegawai.xlsx'); });
+klik('bEkspor', async () => { XLSX.writeFile(buatBuku((await api('ekspor')).pegawai), 'Data_Pegawai.xlsx'); return 'Berkas berisi data pribadi, simpan dengan aman.'; });
+$('fileImpor').onchange = async () => {
+  antrean = []; $('bImpor').hidden = true;
+  const file = $('fileImpor').files[0];
+  if (!file) return;
+  try {
+    const { pegawai, salah } = bacaBuku(XLSX.read(await file.arrayBuffer()));
+    if (salah.length) return $('ringkasan').textContent = 'Perbaiki dulu (' + salah.length + '): ' + salah.slice(0, 10).join('; ');
+    antrean = pegawai;
+    const lama = pegawai.filter(p => daftarPegawai.some(d => d.nip === p.nip)).length;
+    $('ringkasan').textContent = pegawai.length + ' pegawai: ' + (pegawai.length - lama) + ' baru, ' + lama + ' diperbarui. Data langsung berstatus Disetujui.';
+    $('bImpor').hidden = !pegawai.length;
+  } catch (e) { $('ringkasan').textContent = e.message; }
+};
+klik('bImpor', async () => {
+  const hasil = [], total = antrean.length;
+  try {
+    for (let i = 0; i < total; i += 5) {
+      info('Mengimpor ' + Math.min(i + 5, total) + ' dari ' + total + '...');
+      hasil.push(...(await api('impor', { pegawai: antrean.slice(i, i + 5) })).hasil);
+    }
+  } finally {
+    // PIN akun baru tetap diunduh walau proses terhenti di tengah.
+    const baru = hasil.filter(h => h.pin);
+    if (baru.length) {
+      const buku = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(buku, XLSX.utils.aoa_to_sheet([['NIP', 'Nama', 'PIN awal'], ...baru.map(h => [h.nip, h.nama, h.pin])]), 'PIN');
+      XLSX.writeFile(buku, 'PIN_Awal.xlsx');
+    }
+    const gagal = hasil.filter(h => h.pesan !== 'OK');
+    $('ringkasan').textContent = (hasil.length - gagal.length) + ' berhasil, ' + gagal.length + ' gagal. ' + gagal.map(g => g.nip + ': ' + g.pesan).join('; ');
+  }
+  antrean = []; $('bImpor').hidden = true; $('fileImpor').value = '';
+  await muatPegawai();
+  return 'Impor selesai.';
+});
+
 klik('bDraf', () => simpan(false));
 klik('bKirim', () => simpan(true));
 klik('bSetuju', () => verifikasi(true));
