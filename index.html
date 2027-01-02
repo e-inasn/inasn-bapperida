@@ -48,6 +48,12 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   <button id="bGanti">Simpan PIN</button>
 </section>
 
+<nav id="menu" hidden>
+  <button type="button" data-menu="admin">Verifikasi</button>
+  <button type="button" data-menu="kelola">Kelola Pegawai</button>
+  <button type="button" data-menu="kolektif">Input Kolektif</button>
+</nav>
+
 <section id="admin" hidden>
   <h2>Menunggu verifikasi (<span id="jumlah">0</span>)</h2>
   <div id="daftar"></div>
@@ -65,7 +71,10 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   <p id="kotakPin" role="status"></p>
   <label>Cari nama / NIP <input id="saring"></label>
   <div id="tabelPegawai"></div>
-  <h2>Input kolektif lewat Excel</h2>
+</section>
+
+<section id="kolektif" hidden>
+  <h2>Input Kolektif (Excel)</h2>
   <button id="bTemplate" class="lain">Unduh template kosong</button>
   <button id="bEkspor" class="lain">Unduh data pegawai</button>
   <label>Unggah file yang sudah diisi <input id="fileImpor" type="file" accept=".xlsx"></label>
@@ -127,6 +136,7 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   <iframe id="bingkai" title="Pratinjau cetak"></iframe>
 </div>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbw9QmRWInI5CBq5waPOnwd8LwYxPOnGw90GaEzFMBVAAUpRzHZ27_v0La7iatFGJrF9/exec';
 const FIELD = [['nama','Nama lengkap'],['pangkat','Pangkat / gol (ruang)'],['tmtGol','TMT golongan','date'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],
@@ -240,7 +250,7 @@ function klik(id, fn) {
   };
 }
 function tampil(...ids) {
-  ['masuk','ganti','admin','kelola','form','bKeluar'].forEach(i => $(i).hidden = !ids.includes(i));
+  ['masuk','ganti','menu','admin','kelola','kolektif','form','bKeluar'].forEach(i => $(i).hidden = !ids.includes(i));
 }
 
 async function buka(nip) {
@@ -262,9 +272,17 @@ async function buka(nip) {
   $('form').hidden = false;
 }
 
+let menuAktif = 'admin';
+function bukaMenu(nama) {
+  menuAktif = nama;
+  tampil('menu', nama, 'bKeluar');
+  document.querySelectorAll('[data-menu]').forEach(b => b.classList.toggle('lain', b.dataset.menu !== nama));
+}
+document.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => { info(''); bukaMenu(b.dataset.menu); });
+
 async function beranda() {
   if (sesi.peran !== 'admin') { tampil('form', 'bKeluar'); return buka(); }
-  tampil('admin', 'kelola', 'bKeluar');
+  bukaMenu(menuAktif);
   await muatPegawai();
   const { menunggu } = await api('notifikasi');
   $('jumlah').textContent = menunggu.length;
@@ -361,7 +379,7 @@ function gambarPegawai() {
       b.onclick = () => fn().catch(e => info(e.message));
       return b;
     };
-    d.append(p.nama + ' (' + p.nip + ') : ' + p.status + ' ', tombol('Buka', () => buka(p.nip)), tombol('Reset PIN', async () => {
+    d.append(p.nama + ' (' + p.nip + ') : ' + p.status + ' ', tombol('Buka', () => buka(p.nip).then(() => $('form').scrollIntoView())), tombol('Reset PIN', async () => {
       if (!confirm('Reset PIN ' + p.nama + '?')) return;
       const h = await api('resetPin', { nip: p.nip });
       $('kotakPin').textContent = 'PIN baru ' + p.nama + ': ' + h.pin + ' (catat sekarang)';
@@ -385,25 +403,51 @@ const LEMBAR = { pasangan: 'Pasangan', anak: 'Anak', rwPangkat: 'Riwayat Pangkat
 const kolomLembar = t => (t ? TABEL[t].filter(c => c[0] !== 'tunjangan') : FIELD);
 const tampilTanggal = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? s.split('-').reverse().join('-') : (s || '');
 function buatBuku(pegawai) {
-  const buku = XLSX.utils.book_new();
+  const buku = new ExcelJS.Workbook();
+  const garis = { style: 'thin', color: { argb: 'FF9BB0AE' } };
+  const kotak = { top: garis, left: garis, bottom: garis, right: garis };
   ['', ...Object.keys(LEMBAR)].forEach(t => {
     const kolom = kolomLembar(t);
-    const isiBaris = [['NIP', ...kolom.map(c => c[1])]];
+    const isiBaris = [];
     pegawai.forEach(p => {
       const sumber = t ? (p.data[t] || []) : [{ ...p.data, nama: p.nama }];
       sumber.forEach(b => isiBaris.push([p.nip, ...kolom.map(c => c[2] === 'date' ? tampilTanggal(b[c[0]]) : (b[c[0]] || ''))]));
     });
-    while (isiBaris.length < 301) isiBaris.push(Array(kolom.length + 1).fill(''));
-    const lembar = XLSX.utils.aoa_to_sheet(isiBaris);
-    // Semua sel berformat teks agar NIP 18 angka tidak dibulatkan Excel.
-    Object.keys(lembar).filter(k => k[0] !== '!').forEach(k => lembar[k].z = '@');
-    lembar['!cols'] = isiBaris[0].map(() => ({ wch: 24 }));
-    XLSX.utils.book_append_sheet(buku, lembar, t ? LEMBAR[t] : 'Pegawai');
+    const judul = ['No', 'NIP', ...kolom.map(c => c[1])];
+    const lembar = buku.addWorksheet(t ? LEMBAR[t] : 'Pegawai', { views: [{ state: 'frozen', xSplit: t ? 2 : 3, ySplit: 1 }] });
+    lembar.columns = judul.map((j, i) => ({ width: i === 0 ? 6 : i === 1 ? 23 : Math.max(18, Math.min(32, j.length + 4)), style: i ? { numFmt: '@' } : {} }));
+    lembar.addRow(judul);
+    const jumlah = Math.max(100, isiBaris.length + 50);
+    for (let r = 0; r < jumlah; r++) {
+      const baris = lembar.addRow([r + 1, ...(isiBaris[r] || [])]);
+      for (let c = 1; c <= judul.length; c++) {
+        const sel = baris.getCell(c);
+        sel.border = kotak;
+        sel.alignment = { vertical: 'middle', horizontal: c === 1 ? 'center' : 'left' };
+        if (c > 1) sel.numFmt = '@';
+        const jenis = (kolom[c - 3] || [])[2];
+        if (Array.isArray(jenis)) sel.dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + jenis.join(',') + '"'] };
+      }
+    }
+    const kepala = lembar.getRow(1);
+    kepala.height = 32;
+    kepala.eachCell(sel => {
+      sel.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      sel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D5C63' } };
+      sel.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      sel.border = kotak;
+    });
   });
-  const petunjuk = [['Petunjuk'], ['Satu pegawai satu baris di lembar Pegawai. Lembar lain diisi dengan NIP pemiliknya.'], ['Tanggal: HH-BB-TTTT, contoh 14-03-2001.'], ['Isian kosong tidak menimpa data lama.']];
-  ['', ...Object.keys(LEMBAR)].forEach(t => kolomLembar(t).filter(c => Array.isArray(c[2])).forEach(c => petunjuk.push([(t ? LEMBAR[t] : 'Pegawai') + ' - ' + c[1] + ': ' + c[2].join(' / ')])));
-  XLSX.utils.book_append_sheet(buku, XLSX.utils.aoa_to_sheet(petunjuk), 'Petunjuk');
+  const petunjuk = buku.addWorksheet('Petunjuk');
+  petunjuk.columns = [{ width: 6 }, { width: 100 }];
+  const pesan = ['Satu pegawai satu baris di lembar Pegawai. Lembar lain diisi dengan NIP pemiliknya.', 'Tanggal: HH-BB-TTTT, contoh 14-03-2001.', 'Isian kosong tidak menimpa data lama.', 'Kolom berpilihan memakai dropdown.'];
+  petunjuk.addRow(['No', 'Petunjuk']).font = { bold: true };
+  pesan.forEach((p, i) => petunjuk.addRow([i + 1, p]).alignment = { wrapText: true, vertical: 'top' });
   return buku;
+}
+async function unduhBuku(buku, nama) {
+  const url = URL.createObjectURL(new Blob([await buku.xlsx.writeBuffer()]));
+  simpanBerkas({ url, nama });
 }
 function ubahNilai(nilai, jenis) {
   if (nilai === '' || nilai == null) return '';
@@ -462,8 +506,8 @@ function bacaBuku(buku) {
   });
   return { pegawai: Object.values(orang).map(({ nip, data }) => ({ nip, data })), salah };
 }
-klik('bTemplate', async () => { XLSX.writeFile(buatBuku([]), 'Template_Pegawai.xlsx'); });
-klik('bEkspor', async () => { XLSX.writeFile(buatBuku((await api('ekspor')).pegawai), 'Data_Pegawai.xlsx'); return 'Berkas berisi data pribadi, simpan dengan aman.'; });
+klik('bTemplate', () => unduhBuku(buatBuku([]), 'Template_Pegawai.xlsx'));
+klik('bEkspor', async () => { await unduhBuku(buatBuku((await api('ekspor')).pegawai), 'Data_Pegawai.xlsx'); return 'Berkas berisi data pribadi, simpan dengan aman.'; });
 $('fileImpor').onchange = async () => {
   antrean = []; $('bImpor').hidden = true;
   const file = $('fileImpor').files[0];
