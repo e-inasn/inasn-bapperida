@@ -379,12 +379,26 @@ function gambarPegawai() {
       b.onclick = () => fn().catch(e => info(e.message));
       return b;
     };
-    d.append(p.nama + ' (' + p.nip + ') : ' + p.status + ' ', tombol('Buka', () => buka(p.nip).then(() => $('form').scrollIntoView())), tombol('Reset PIN', async () => {
+    d.append(p.nama + ' (' + p.nip + ') : ' + p.status + (p.aktif ? '' : ' [Nonaktif]') + ' ', tombol('Buka', () => buka(p.nip).then(() => $('form').scrollIntoView())), tombol('Reset PIN', async () => {
       if (!confirm('Reset PIN ' + p.nama + '?')) return;
       const h = await api('resetPin', { nip: p.nip });
       $('kotakPin').textContent = 'PIN baru ' + p.nama + ': ' + h.pin + ' (catat sekarang)';
       $('kotakPin').scrollIntoView();
+    }), tombol(p.aktif ? 'Nonaktifkan' : 'Aktifkan', async () => {
+      if (p.aktif && !confirm('Nonaktifkan ' + p.nama + '? Ia tidak bisa login, datanya tetap tersimpan.')) return;
+      await api('aktif', { nip: p.nip, aktif: !p.aktif });
+      await muatPegawai();
+      info(p.nama + (p.aktif ? ' dinonaktifkan.' : ' diaktifkan.'));
+    }), tombol('Hapus', async () => {
+      const konfirmasi = prompt('HAPUS PERMANEN akun dan data ' + p.nama + '. Ketik ulang NIP ' + p.nip + ' untuk melanjutkan:');
+      if (konfirmasi === null) return;
+      await api('hapus', { nip: p.nip, konfirmasi: konfirmasi.trim() });
+      if (nipDibuka === p.nip) $('form').hidden = true;
+      await muatPegawai();
+      info('Akun ' + p.nama + ' dihapus.');
     }));
+    // Akun nonaktif harus diaktifkan dulu sebelum PIN direset.
+    if (!p.aktif) [...d.querySelectorAll('button')].find(b => b.textContent === 'Reset PIN').hidden = true;
     return d;
   }));
 }
