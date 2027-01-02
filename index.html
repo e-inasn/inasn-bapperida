@@ -23,6 +23,10 @@ button:disabled{opacity:.5}
 fieldset{border:1px solid var(--garis);border-radius:4px;margin:0 0 10px}
 nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
 #form h2{margin-top:18px}
+#pratinjau{position:fixed;inset:0;background:var(--latar);display:flex;flex-direction:column;z-index:5}
+.alat{padding:0 12px 10px;display:flex;flex-wrap:wrap;align-items:end;gap:0 4px}
+.alat label{margin-right:12px}
+#bingkai{flex:1;border:0;width:100%;background:#fff}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -82,9 +86,9 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
   <button id="bKirim">Kirim</button>
   <div id="cetak" hidden>
     <p>Surat Keterangan:
-      <button class="lain" id="bSuratPdf">PDF</button><button class="lain" id="bSuratExcel">Excel</button></p>
+      <button class="lain" id="bSuratPdf">Pratinjau</button><button class="lain" id="bSuratExcel">Excel</button></p>
     <p>Daftar Tanggungan:
-      <button class="lain" id="bTabelPdf">PDF</button><button class="lain" id="bTabelExcel">Excel</button></p>
+      <button class="lain" id="bTabelPdf">Pratinjau</button><button class="lain" id="bTabelExcel">Excel</button></p>
   </div>
   <span id="verif" hidden>
     <button id="bSetuju">Setujui</button>
@@ -95,6 +99,15 @@ nav{border-bottom:2px solid var(--utama);padding-bottom:10px;margin-bottom:14px}
 
 <button id="bKeluar" class="lain" hidden>Keluar</button>
 </main>
+<div id="pratinjau" hidden>
+  <div class="alat">
+    <label>Kertas <select id="kertas"><option value="folio">F4 (215 × 330 mm)</option><option value="A4">A4 (210 × 297 mm)</option></select></label>
+    <button id="bCetak">Cetak</button>
+    <button id="bUnduh" class="lain">Unduh PDF</button>
+    <button id="bTutup" class="lain">Tutup</button>
+  </div>
+  <iframe id="bingkai" title="Pratinjau cetak"></iframe>
+</div>
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbw9QmRWInI5CBq5waPOnwd8LwYxPOnGw90GaEzFMBVAAUpRzHZ27_v0La7iatFGJrF9/exec';
 const FIELD = [['nama','Nama lengkap'],['pangkat','Pangkat / gol (ruang)'],['tmtGol','TMT golongan','date'],['tempatLahir','Tempat lahir'],['tglLahir','Tanggal lahir','date'],
@@ -270,20 +283,52 @@ klik('bMasuk', async () => {
 });
 klik('bGanti', async () => { await api('gantiPin', { pin: $('pinBaru').value }); $('pinBaru').value = ''; await beranda(); return 'PIN diganti.'; });
 klik('bBuka', () => buka($('nipCari').value.trim()));
-async function unduh(format, jenis) {
-  const h = await api('cetak', { nip: nipDibuka, format, jenis });
-  for (const f of h.berkas) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(f.isi), c => c.charCodeAt(0))]));
-    a.download = f.nama;
-    a.click();
-  }
-  return 'Berkas diunduh (data terakhir yang disetujui).';
+let berkas = null, jenisDilihat = '';
+const ambilCetak = async (format, jenis) => {
+  const h = await api('cetak', { nip: nipDibuka, format, jenis, kertas: $('kertas').value });
+  const f = h.berkas[0];
+  const tipe = format === 'pdf' ? 'application/pdf' : 'application/octet-stream';
+  return { nama: f.nama, url: URL.createObjectURL(new Blob([Uint8Array.from(atob(f.isi), c => c.charCodeAt(0))], { type: tipe })) };
+};
+function simpanBerkas(f) {
+  const a = document.createElement('a');
+  a.href = f.url;
+  a.download = f.nama;
+  a.click();
 }
-klik('bSuratPdf', () => unduh('pdf', 'surat'));
-klik('bSuratExcel', () => unduh('xlsx', 'surat'));
-klik('bTabelPdf', () => unduh('pdf', 'tanggungan'));
-klik('bTabelExcel', () => unduh('xlsx', 'tanggungan'));
+function tutupPratinjau() {
+  $('pratinjau').hidden = true;
+  $('bingkai').src = 'about:blank';
+  if (berkas) URL.revokeObjectURL(berkas.url);
+  berkas = null;
+}
+async function lihat(jenis) {
+  const baru = await ambilCetak('pdf', jenis);
+  tutupPratinjau();
+  berkas = baru;
+  jenisDilihat = jenis;
+  $('bingkai').src = berkas.url;
+  $('pratinjau').hidden = false;
+}
+async function excel(jenis) {
+  simpanBerkas(await ambilCetak('xlsx', jenis));
+  return 'Excel diunduh (data terakhir yang disetujui).';
+}
+klik('bSuratPdf', () => lihat('surat'));
+klik('bTabelPdf', () => lihat('tanggungan'));
+klik('bSuratExcel', () => excel('surat'));
+klik('bTabelExcel', () => excel('tanggungan'));
+$('kertas').onchange = async () => {
+  $('kertas').disabled = $('bCetak').disabled = $('bUnduh').disabled = true;
+  try { await lihat(jenisDilihat); } catch (e) { tutupPratinjau(); info(e.message); }
+  $('kertas').disabled = $('bCetak').disabled = $('bUnduh').disabled = false;
+};
+$('bCetak').onclick = () => {
+  try { $('bingkai').contentWindow.focus(); $('bingkai').contentWindow.print(); }
+  catch (e) { window.open(berkas.url); }
+};
+$('bUnduh').onclick = () => simpanBerkas(berkas);
+$('bTutup').onclick = tutupPratinjau;
 klik('bDraf', () => simpan(false));
 klik('bKirim', () => simpan(true));
 klik('bSetuju', () => verifikasi(true));
